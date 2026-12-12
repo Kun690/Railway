@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.life.bank.palm.dao.rail.RailTrainingMapper">
+    <sql id="activityFields">
+        SELECT a.activity_id AS id, a.project_id AS project, a.section_id AS section, a.kind,
+               a.eligible_role AS eligibleRole, a.expire_time AS expireTime, b.activity_name AS activityName,
+               b.quota_amount AS quotaAmount, b.total_stock AS capacity, b.version,b.status,
+               b.begin_time AS beginTime, b.end_time AS endTime
+        FROM rail_activity a JOIN ai_benefit_activity b ON b.id=a.activity_id
+    </sql>
+    <select id="activities" resultType="com.life.bank.palm.dao.rail.RailActivity">
+        <include refid="activityFields"/> WHERE a.project_id=#{project} AND (a.section_id=#{section} OR a.kind='OFFICE')
+        ORDER BY a.activity_id
+    </select>
+    <select id="activity" resultType="com.life.bank.palm.dao.rail.RailActivity">
+        <include refid="activityFields"/> WHERE a.activity_id=#{id}
+    </select>
+    <select id="eligible" resultType="int">
+        SELECT COUNT(*) <include refid="com.life.bank.palm.dao.rail.RailRosterMapper.memberRoles"/>
+        WHERE <include refid="com.life.bank.palm.dao.rail.RailRosterMapper.activeMember"/>
+          AND r.project_id=#{project} AND r.section_id=#{section}
+          <if test="role != null">AND r.role_code=#{role}</if>
+    </select>
+    <select id="boundPerson" resultType="int">
+        SELECT id FROM rail_person WHERE project_id=#{project} AND section_id=#{section} AND user_id=#{actor}
+        AND (entry_date IS NULL OR entry_date &lt;= CURDATE()) AND (exit_date IS NULL OR exit_date &gt;= CURDATE())
+    </select>
+    <insert id="createActivity" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO ai_benefit_activity(activity_name,status,total_stock,available_stock,quota_amount,begin_time,end_time)
+        VALUES(#{activityName},IF(#{kind}='DAILY',0,1),#{capacity},#{capacity},#{quotaAmount},#{beginTime},#{endTime})
+    </insert>
+    <insert id="configure">
+        INSERT INTO rail_activity(activity_id,project_id,section_id,kind,eligible_role,expire_time,created_by)
+        VALUES(#{a.id},#{a.project},#{a.section},#{a.kind},#{a.eligibleRole},#{a.expireTime},#{actor})
+    </insert>
+    <update id="bindClaim">
+        UPDATE ai_benefit_claim SET person_id=#{person} WHERE event_id=#{event} AND person_id IS NULL
+    </update>
+    <select id="candidates" resultType="map">
+        SELECT p.id,p.name,p.person_no AS personNo, t.grade,t.content,t.training_date AS trainingDate
+        FROM rail_person p LEFT JOIN rail_training_attendance t ON t.activity_id=#{a.id} AND t.person_id=p.id
+        WHERE p.project_id=#{a.project} AND p.section_id=#{a.section}
+          <if test="a.kind == 'PRACTICAL'">AND EXISTS (SELECT 1 FROM ai_benefit_claim c
+              WHERE c.activity_id=#{a.id} AND c.person_id=p.id AND c.claim_status=1)</if>
+        ORDER BY p.id
+    </select>
+    <insert id="attendance">
+        INSERT INTO rail_training_attendance(activity_id,person_id,training_date,content,grade,resource_id,recorded_by,recorded_at)
+        SELECT #{a.id},p.id,#{day},#{content},#{grade},#{resource},#{actor},NOW(3)
+        FROM rail_person p WHERE p.project_id=#{a.project} AND p.section_id=#{a.section} AND p.id=#{person}
+          <if test="a.kind == 'PRACTICAL'">AND EXISTS (SELECT 1 FROM ai_benefit_claim c
+              WHERE c.activity_id=#{a.id} AND c.person_id=p.id AND c.claim_status=1)</if>
+        ON DUPLICATE KEY UPDATE training_date=VALUES(training_date),content=VALUES(content),grade=VALUES(grade),
+            resource_id=VALUES(resource_id),recorded_by=VALUES(recorded_by),recorded_at=VALUES(recorded_at)
+    </insert>
+    <select id="history" resultType="map">
+        SELECT t.activity_id AS activityId, b.activity_name AS activityName, t.training_date AS trainingDate,
+               t.content,t.grade,t.resource_id AS resourceId,t.recorded_by AS recordedBy,t.recorded_at AS recordedAt
+        FROM rail_training_attendance t JOIN rail_activity a ON a.activity_id=t.activity_id
+        JOIN ai_benefit_activity b ON b.id=t.activity_id WHERE t.person_id=#{person} AND a.project_id=#{project}
+        ORDER BY t.training_date DESC,t.activity_id
+    </select>
+    <sql id="visibleFiles">FROM rail_resource WHERE (visibility='PUBLIC' OR project_id=#{project})</sql>
+    <sql id="fileInfo">id,filename,media_type AS mediaType,visibility,byte_count AS byteCount</sql>
+    <select id="resources" resultType="com.life.bank.palm.dao.rail.RailResource">
+        SELECT <include refid="fileInfo"/> <include refid="visibleFiles"/>
+        <if test="visibility != null">AND visibility=#{visibility}</if> ORDER BY id DESC
+    </select>
+    <select id="resource" resultType="com.life.bank.palm.dao.rail.RailResource">
+        SELECT <include refid="fileInfo"/>,payload <include refid="visibleFiles"/> AND id=#{id}
+    </select>
+    <select id="visibleResource" resultType="int">SELECT COUNT(*) <include refid="visibleFiles"/> AND id=#{id}</select>
+    <insert id="upload">
+        INSERT INTO rail_resource(project_id,section_id,filename,media_type,byte_count,visibility,payload,uploaded_by)
+        VALUES(#{project},#{section},#{file.filename},#{file.mediaType},#{file.byteCount},#{file.visibility},#{file.payload},#{actor})
+    </insert>
+</mapper>

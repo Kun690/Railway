@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.life.bank.palm.dao.benefit.mapper.UserAiEntitlementMapper">
+
+    <resultMap id="BaseResultMap" type="com.life.bank.palm.dao.benefit.pojo.UserAiEntitlementPO">
+        <id property="id" column="id" jdbcType="BIGINT"/>
+        <result property="userId" column="user_id" jdbcType="INTEGER"/>
+        <result property="activityId" column="activity_id" jdbcType="BIGINT"/>
+        <result property="totalQuota" column="total_quota" jdbcType="INTEGER"/>
+        <result property="usedQuota" column="used_quota" jdbcType="INTEGER"/>
+        <result property="status" column="status" jdbcType="TINYINT"/>
+        <result property="version" column="version" jdbcType="INTEGER"/>
+        <result property="expireTime" column="expire_time" jdbcType="TIMESTAMP"/>
+        <result property="createTime" column="create_time" jdbcType="TIMESTAMP"/>
+        <result property="updateTime" column="update_time" jdbcType="TIMESTAMP"/>
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        id, user_id, activity_id, total_quota, used_quota, status, version,
+        expire_time, create_time, update_time
+    </sql>
+
+    <insert id="insertIgnore">
+        insert ignore into user_ai_entitlement
+            (id, user_id, activity_id, total_quota, used_quota, status, version,
+             expire_time, create_time, update_time)
+        values
+            (#{id,jdbcType=BIGINT}, #{userId,jdbcType=INTEGER}, #{activityId,jdbcType=BIGINT},
+             #{totalQuota,jdbcType=INTEGER}, #{usedQuota,jdbcType=INTEGER},
+             #{status,jdbcType=TINYINT}, #{version,jdbcType=INTEGER},
+             #{expireTime,jdbcType=TIMESTAMP}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+    </insert>
+
+    <select id="selectNextConsumable" resultMap="BaseResultMap">
+        select <include refid="Base_Column_List"/>
+        from user_ai_entitlement
+        where user_id = #{userId,jdbcType=INTEGER}
+          and status = 1
+          and used_quota &lt; total_quota
+          and (expire_time is null or expire_time &gt; #{now,jdbcType=TIMESTAMP})
+        order by case when expire_time is null then 1 else 0 end, expire_time asc, id asc
+        limit 1
+    </select>
+
+    <sql id="projectFilter">
+        user_id=#{userId} AND EXISTS (
+            SELECT 1 FROM rail_activity a WHERE a.activity_id=user_ai_entitlement.activity_id
+            AND a.kind='OFFICE' AND a.project_id=#{project})
+        AND EXISTS (SELECT 1 FROM rail_project_member m JOIN rail_section_role r
+            ON r.project_id=m.project_id AND r.user_id=m.user_id AND r.active=1
+            WHERE m.project_id=#{project} AND m.user_id=#{userId} AND m.active=1)
+    </sql>
+    <select id="nextInProject" resultMap="BaseResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM user_ai_entitlement WHERE <include refid="projectFilter"/>
+        AND status=1 AND used_quota &lt; total_quota AND (expire_time IS NULL OR expire_time &gt; #{now})
+        ORDER BY (expire_time IS NULL), expire_time, id LIMIT 1 FOR UPDATE
+    </select>
+    <select id="inProject" resultMap="BaseResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM user_ai_entitlement WHERE <include refid="projectFilter"/>
+        ORDER BY (expire_time IS NULL),expire_time,id
+    </select>
+
+    <update id="consumeOne">
+        update user_ai_entitlement
+        set used_quota = used_quota + 1,
+            <!-- MySQL 按从左到右计算 SET，此处 used_quota 已是加一后的值。 -->
+            status = case when used_quota &gt;= total_quota then 2 else status end,
+            version = version + 1,
+            update_time = CURRENT_TIMESTAMP
+        where id = #{id,jdbcType=BIGINT}
+          and status = 1
+          and used_quota &lt; total_quota
+          and (expire_time is null or expire_time &gt; #{now,jdbcType=TIMESTAMP})
+    </update>
+
+    <select id="selectByUserId" resultMap="BaseResultMap">
+        select <include refid="Base_Column_List"/>
+        from user_ai_entitlement
+        where user_id = #{userId,jdbcType=INTEGER}
+        order by create_time desc, id desc
+    </select>
+</mapper>

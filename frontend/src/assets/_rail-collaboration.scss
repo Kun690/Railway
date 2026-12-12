@@ -1,0 +1,152 @@
+.rail-app .rail-content {
+  .ai-bank-community-page {
+    width: 100%; align-items: start; gap: var(--panel-gap);
+    .community-main-content { width: 100%; }
+    .right-hot-community { margin: 0; width: clamp(248px,25%,320px); }
+    .el-card__body { padding: var(--pad); }
+    .publish-title { font-size: 17px; margin: 0 0 14px; }
+    .community-publisher {
+      background: #f7f9fa; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 16px;
+      &:focus-within { border-color: #73bdb3; }
+      .title input { font-weight: 600; font-size: 16px; }
+      .el-textarea__inner { padding: 10px 12px; line-height: 1.65; }
+    }
+    .bottom-action { align-items: end; flex-wrap: wrap; gap: 12px; }
+    .bottom-action > button { min-width: 84px; margin-left: auto; }
+    .case-options {
+      flex: 1; min-width: 0;
+      label { display: flex; align-items: center; gap: 6px; max-width: 100%; flex-wrap: wrap; }
+      select { max-width: min(155px,100%); min-height: 36px; }
+      input { accent-color: var(--teal); width: 16px; height: 16px; }
+    }
+    .community-toolbar { margin: 18px 0; }
+    .community-feed-list {
+      border-radius: 14px; background: transparent; display: grid; grid-template-columns: minmax(0,1fr); gap: 14px;
+      .feed-item { border-radius: 14px; margin: 0; padding: var(--pad); background: white; border: 1px solid var(--line); }
+      .feed-title { font-weight: 650; font-size: 18px; margin-bottom: 4px; }
+      .feed-content { font-size: 15px; line-height: 1.8; color: #324d5b; }
+      .feed-action { margin-top: 12px; padding-top: 10px; border-top: 1px solid #edf2f3; }
+      .feed-item > small { color: var(--quiet); margin-inline: 7px; }
+      .social-name span { font-weight: 600; }
+      .feed-author > small { color: var(--quiet); }
+    }
+    .range-tabs button { border-radius: 8px; }
+  }
+  .ai-bank-search-page {
+    height: auto;
+    .rail-search-form {
+      display: flex; padding-bottom: 20px;
+      label { flex: 1; display: flex; align-items: center; gap: 16px; font-weight: 550; }
+      input { flex: 1; height: 44px; background: #f8fafb; font-weight: 400; }
+      .el-button { min-height: 44px; width: 96px; }
+    }
+    .search-tabs { height: auto; }
+    .result-count { color: var(--quiet); font-size: 13px; }
+    .result-list { list-style: none; padding: 0; margin-top: 10px; }
+    .result-list li {
+      padding: 16px; background: var(--muted-bg); margin-bottom: 8px; border-radius: 8px;
+      overflow-wrap: anywhere;
+    }
+    .result-list button { width: 100%; text-align: left; font-weight: 550; color: var(--teal); border: 0; background: none; padding: 0; }
+    .result-list button:hover { text-decoration: underline; }
+    .no-results { text-align: center; color: var(--quiet); }
+  }
+
+  .ai-bank-sse-page.railway {
+    border-radius: 14px; border: 1px solid var(--line); padding: var(--pad); min-width: 0;
+    .ai-toolbar { margin-bottom: 20px; }
+    .ai-toolbar h2 { display: flex; gap: 10px; align-items: center; margin-bottom: 2px; }
+    .ai-toolbar h2::before { content:''; width: 28px; height: 28px; background: url('./rail-mark.svg') center / contain; }
+    .ai-toolbar .el-button { height: 40px; }
+    .daily-facts {
+      padding: 20px; background: #f4f8f9; border-radius: 11px; overflow-wrap: anywhere;
+      h3 { display: flex; align-items: center; gap: 10px; font-size: 17px; margin: 0 0 5px; }
+      h3 small { color: var(--teal); font-weight: 550; }
+      p { color: #425e6b; line-height: 1.85; }
+      table { width: 100%; margin-block: 12px; }
+      td:last-child { color: var(--teal); font-weight: 650; }
+      ul { padding-left: 20px; }
+      li { margin-top: 12px; }
+    }
+    .daily-facts button, .cancel-answer {
+      font-size: 13px; cursor: pointer; border: 1px solid #d0dfe3;
+      background: white; border-radius: 7px; padding: 7px 13px;
+      &:hover, &[aria-pressed=true] { color: var(--teal); border-color: var(--teal); }
+    }
+    .facts-links { margin-top: 15px; }
+    .cancel-answer { float: right; margin-top: 12px; }
+    .connection-status {
+      display: flex; align-items: center; gap: 8px; font-size: 13px; margin: 20px 0 14px;
+      &::before { content:''; width: 7px; height: 7px; background: #93a6ad; border-radius: 50%; flex: none; }
+      &.connected::before { background: #08a583; }
+      &.busy::before { background: #e3a530; }
+    }
+    .communicate-content-box {
+      clear: both;
+      .communicate-item { margin-bottom: 12px; }
+      .communicate-content { max-width: min(92%,860px); background: #f2f6f7; line-height: 1.8; border-radius: 4px 13px 13px; }
+      .communicate-content strong { font-weight: 650; }
+      .my-question .communicate-content { background: #dcf5ee; border-radius: 13px 4px 13px 13px; }
+    }
+    .communicate-publisher { margin-top: 10px; }
+    .question-label { color: var(--quiet); font-size: 13px; }
+    .communicate-publisher .el-input__wrapper { padding: 8px 10px 8px 16px; }
+    .communicate-publisher .el-button { margin-right: 0 !important; }
+    @media (min-width: 601px) {
+      .daily-facts table { background: white; border-radius: 9px; }
+      .daily-facts th { white-space: nowrap; font-size: 13px; color: #58717e; font-weight: 550; border-color: var(--line); }
+      .daily-facts th,.daily-facts td { padding: 12px; }
+    }
+  }
+
+  .ai-bank-account-page, .change-password-page {
+    height: auto; justify-content: center;
+    .account-core-box,.change-password-box {
+      background: white; max-width: 100%; border-radius: 16px; width: 620px; padding: clamp(20px,3vw,44px);
+      border: 1px solid var(--line);
+    }
+    .profile-heading {
+      display: flex; align-items: center; gap: 18px; margin-bottom: 28px;
+      padding-bottom: 22px; border-bottom: 1px solid var(--line);
+      .rail-avatar { width: 62px; height: 62px; background: #dcf5ee; color: var(--teal); object-fit: cover; border-radius: 50%; display: grid; place-items: center; font-size: 24px; font-weight: 600; }
+    }
+    .account-txt { color: var(--ink); overflow-wrap: anywhere; }
+    .el-form-item__label { color: var(--quiet); margin-right: 12px; }
+    .el-form { margin-bottom: 25px; }
+    h1, h2 { color: var(--ink); font-size: 24px; text-align: left; }
+    .change-password-box p { text-align: left; margin-block: 6px; }
+    .change-password-box .el-form {
+      margin: 24px 0 0;
+      .el-input { height: 44px; }
+      .el-form-item__label { color: var(--ink); font-weight: 550; }
+      .el-form-item:last-child { margin: 26px 0 0; }
+    }
+  }
+
+  @media (max-width: 900px) {
+    .ai-bank-community-page .right-hot-community { width: 100%; }
+  }
+  @media (max-width: 680px) {
+    .ai-bank-community-page {
+      .bottom-action .el-button { width: 100%; }
+      .case-options { display: grid; grid-template-columns: minmax(0,1fr); flex-basis: 100%; }
+      .case-options select { flex: 1; max-width: 100%; }
+      .community-toolbar { display: grid; grid-template-columns: minmax(0,1fr); gap: 10px; }
+      .community-toolbar .el-radio-group { display: flex; flex-wrap: nowrap; }
+      .el-radio-button { flex: 1; }
+      .el-radio-button__inner { width: 100%; padding: 11px 6px; }
+      .community-toolbar .el-button { flex: 1; padding-inline: 6px; }
+    }
+    .ai-bank-sse-page.railway {
+      .daily-facts { padding: 14px; }
+      .daily-facts .facts-links { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+      .facts-links button { padding: 9px 3px; }
+      .ai-toolbar .el-button { width: 100%; }
+      .communicate-publisher .el-button { padding-inline: 12px; }
+    }
+    .ai-bank-search-page .rail-search-form { gap: 8px; }
+    .ai-bank-search-page .rail-search-form label { font-size: 0; gap: 0; }
+    .ai-bank-search-page .rail-search-form input { font-size: 14px; }
+    .ai-bank-search-page .rail-search-form .el-button { width: 64px; }
+  }
+}

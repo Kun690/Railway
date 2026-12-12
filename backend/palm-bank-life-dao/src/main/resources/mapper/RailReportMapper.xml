@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.life.bank.palm.dao.rail.RailReportMapper">
+    <sql id="people"><include refid="com.life.bank.palm.dao.rail.RailRosterMapper.visiblePeople"/>
+        AND (f.name LIKE CONCAT('%',#{q},'%') OR f.person_no LIKE CONCAT('%',#{q},'%'))
+    </sql>
+    <select id="searchPeople" resultType="map">
+        SELECT <include refid="com.life.bank.palm.dao.rail.RailRosterMapper.summary"/> <include refid="people"/> ORDER BY f.id LIMIT #{limit} OFFSET #{offset}
+    </select>
+    <select id="countPeople" resultType="int">SELECT COUNT(*) <include refid="people"/></select>
+
+    <sql id="movements">
+        FROM rail_movement v WHERE v.project_id=#{project}
+        AND EXISTS (SELECT 1 <include refid="com.life.bank.palm.dao.rail.RailStockMapper.access"/> AND d.section_id=#{section} AND s.id IN (v.from_id,v.to_id))
+        AND (v.spec_name LIKE CONCAT('%',#{q},'%') OR v.request_no LIKE CONCAT('%',#{q},'%') OR v.document_line LIKE CONCAT('%',#{q},'%'))
+    </sql>
+    <select id="searchMovements" resultType="map">
+        SELECT CAST(v.request_no AS CHAR) requestNo,v.kind,v.spec_name specName,v.quantity,v.unit,v.document_line documentLine
+        <include refid="movements"/> ORDER BY v.business_time DESC,v.request_no DESC LIMIT #{limit} OFFSET #{offset}
+    </select>
+    <select id="countMovements" resultType="int">SELECT COUNT(*) <include refid="movements"/></select>
+
+    <sql id="sections">
+        SELECT DISTINCT r.section_id <include refid="com.life.bank.palm.dao.rail.RailRosterMapper.memberRoles"/>
+        WHERE <include refid="com.life.bank.palm.dao.rail.RailRosterMapper.activeMember"/> AND r.project_id=#{project}
+        AND (r.section_id=#{section} OR (r.role_code IN ('SAFETY_DIRECTOR','SAFETY_OFFICER')
+          AND EXISTS (SELECT 1 FROM rail_section_role here WHERE here.project_id=r.project_id
+            AND here.section_id=#{section} AND here.user_id=r.user_id AND here.active=1
+            AND here.role_code IN ('SAFETY_DIRECTOR','SAFETY_OFFICER'))))
+    </sql>
+    <select id="reportingSections" resultType="int"><include refid="sections"/> ORDER BY r.section_id</select>
+    <sql id="allowedStock">
+        SELECT DISTINCT s.id,s.spec_id,sp.name,sp.unit <include refid="com.life.bank.palm.dao.rail.RailStockMapper.access"/>
+        AND d.section_id IN (<include refid="sections"/>)
+    </sql>
+    <select id="stockDay" resultType="map">
+        WITH allowed AS (
+            <include refid="allowedStock"/>
+        ), facts AS (
+            SELECT v.request_no,v.kind,v.quantity,v.business_time,v.spec_id,
+                MAX(IF(a.id=v.to_id,1,0)) credited, MAX(IF(a.id=v.from_id,1,0)) debited
+            FROM rail_movement v JOIN allowed a ON a.id IN(v.from_id,v.to_id)
+            WHERE v.project_id=#{project} AND v.business_time &lt; DATE_ADD(#{day},INTERVAL 1 DAY)
+            GROUP BY v.request_no,v.kind,v.quantity,v.business_time,v.spec_id
+        )
+        SELECT spec.name specName,spec.unit,
+            COALESCE(SUM(IF(f.business_time &lt; #{day} OR f.kind='OPENING',f.quantity*(f.credited-f.debited),0)),0) opening,
+            COALESCE(SUM(IF(f.business_time &gt;= #{day} AND f.kind='RECEIPT',f.quantity,0)),0) received,
+            COALESCE(SUM(IF(f.business_time &gt;= #{day} AND f.kind='ISSUE',f.quantity,0)),0) issued,
+            SUM(IF(f.business_time &gt;= #{day} AND f.kind='TRANSFER',1,0)) transfers,
+            COALESCE(SUM(IF(f.business_time &gt;= #{day} AND f.kind='TRANSFER',f.quantity,0)),0) transferred,
+            COALESCE(SUM(IF(f.business_time &gt;= #{day} AND f.kind='TRANSFER',f.quantity*(f.credited-f.debited),0)),0) transferNet,
+            COALESCE(SUM(f.quantity*(f.credited-f.debited)),0) closing
+        FROM (SELECT DISTINCT spec_id,name,unit FROM allowed) spec LEFT JOIN facts f ON f.spec_id=spec.spec_id
+        GROUP BY spec.spec_id,spec.name,spec.unit ORDER BY spec.spec_id
+    </select>
+    <sql id="classes">
+        SELECT a.activity_id,a.kind,a.section_id,b.end_time,b.activity_name,
+            EXISTS(SELECT 1 FROM rail_section_role r WHERE r.project_id=a.project_id AND r.section_id=a.section_id
+                AND r.user_id=#{actor} AND r.active=1 AND r.role_code IN ('SAFETY_DIRECTOR','SAFETY_OFFICER','TRAINING_ADMIN')) manages
+        FROM rail_activity a JOIN ai_benefit_activity b ON b.id=a.activity_id
+        WHERE a.project_id=#{project} AND a.section_id IN (<include refid="sections"/>) AND a.kind IN('PRACTICAL','DAILY')
+    </sql>
+    <sql id="ownAttendance">
+        AND (a.manages OR EXISTS (SELECT 1 FROM rail_person p WHERE p.id=t.person_id AND p.project_id=#{project} AND p.user_id=#{actor}))
+    </sql>
+    <select id="trainingDay" resultType="map">
+        WITH classes AS (<include refid="classes"/>)
+        SELECT (SELECT COUNT(*) FROM classes a JOIN ai_benefit_claim c ON c.activity_id=a.activity_id
+            WHERE a.kind='PRACTICAL' AND c.claim_status=1 AND (a.manages OR c.user_id=#{actor}) AND c.occurred_at &gt;= #{day}
+            AND c.occurred_at &lt; DATE_ADD(#{day},INTERVAL 1 DAY)) registrations,
+            (SELECT COUNT(*) FROM classes a JOIN rail_training_attendance t ON t.activity_id=a.activity_id
+            WHERE a.kind='PRACTICAL' AND t.training_date=#{day} <include refid="ownAttendance"/>) practicalAttendance,
+            (SELECT COUNT(*) FROM classes a JOIN rail_training_attendance t ON t.activity_id=a.activity_id
+            WHERE a.kind='DAILY' AND t.training_date=#{day} <include refid="ownAttendance"/>) dailyAttendance,
+            (SELECT COUNT(*) FROM classes a JOIN ai_benefit_claim c ON c.activity_id=a.activity_id
+            WHERE a.kind='PRACTICAL' AND c.claim_status=1 AND (a.manages OR c.user_id=#{actor}) AND a.end_time &lt; DATE_ADD(#{day},INTERVAL 1 DAY)
+              AND NOT EXISTS (SELECT 1 FROM rail_training_attendance t WHERE t.activity_id=a.activity_id AND t.person_id=c.person_id)) missingAttendance
+    </select>
+    <select id="evidence" resultType="map">
+        <choose>
+            <when test="kind == 'stock'">
+                WITH allowed AS (<include refid="allowedStock"/>)
+                SELECT v.request_no requestNo,v.document_line documentLine,v.kind,v.spec_name specName,v.unit,v.quantity
+                FROM rail_movement v WHERE v.project_id=#{project} AND v.business_time &gt;= #{day}
+                AND v.business_time &lt; DATE_ADD(#{day},INTERVAL 1 DAY)
+                AND EXISTS(SELECT 1 FROM allowed s WHERE s.id IN(v.from_id,v.to_id))
+                ORDER BY v.business_time,v.request_no
+            </when><when test="kind == 'claims' or kind == 'pending'">
+                WITH classes AS (<include refid="classes"/>)
+                SELECT a.activity_id activityId,a.section_id sectionId,a.activity_name activityName,
+                    c.person_id personId,p.name,c.occurred_at registeredAt
+                FROM classes a JOIN ai_benefit_claim c ON c.activity_id=a.activity_id
+                LEFT JOIN rail_person p ON p.id=c.person_id
+                WHERE a.kind='PRACTICAL' AND c.claim_status=1 AND (a.manages OR c.user_id=#{actor})
+                <choose><when test="kind == 'claims'">AND c.occurred_at &gt;= #{day} AND c.occurred_at &lt; DATE_ADD(#{day},INTERVAL 1 DAY)</when>
+                <otherwise>AND a.end_time &lt; DATE_ADD(#{day},INTERVAL 1 DAY)
+                    AND NOT EXISTS (SELECT 1 FROM rail_training_attendance t WHERE t.activity_id=a.activity_id AND t.person_id=c.person_id)</otherwise></choose>
+                ORDER BY a.activity_id,c.id
+            </when><otherwise>
+                WITH classes AS (<include refid="classes"/>)
+                SELECT a.activity_id activityId,a.section_id sectionId,a.activity_name activityName,
+                    t.person_id personId,p.name,t.training_date trainingDate,t.grade
+                FROM classes a JOIN rail_training_attendance t ON t.activity_id=a.activity_id JOIN rail_person p ON p.id=t.person_id
+                WHERE t.training_date=#{day} <include refid="ownAttendance"/> ORDER BY a.activity_id,t.person_id
+            </otherwise>
+        </choose>
+        LIMIT 21 OFFSET #{offset}
+    </select>
+</mapper>

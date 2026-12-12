@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Non-GUI JMeter logging configuration for unattended Windows runs.
+  The stock JMeter configuration registers GuiLogEventAppender even with -n;
+  that appender initializes java.util.prefs and can block in restricted or
+  service-style Windows sessions. Keep load-test logs on disk and stdout only.
+-->
+<Configuration status="WARN">
+    <Appenders>
+        <File name="jmeter-log"
+              fileName="${sys:jmeter.logfile:-jmeter.log}"
+              append="false">
+            <PatternLayout pattern="%d %p %c{1.}: %m%n"/>
+        </File>
+        <Console name="console" target="SYSTEM_OUT">
+            <PatternLayout pattern="%d %p %c{1.}: %m%n"/>
+        </Console>
+    </Appenders>
+
+    <Loggers>
+        <!-- Per-thread start/finish INFO records drown the useful non-GUI summary. -->
+        <Logger name="org.apache.jmeter.threads.JMeterThread" level="warn"/>
+        <Root level="info">
+            <AppenderRef ref="jmeter-log"/>
+            <AppenderRef ref="console"/>
+        </Root>
+    </Loggers>
+</Configuration>

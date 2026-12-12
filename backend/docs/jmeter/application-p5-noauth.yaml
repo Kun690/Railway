@@ -1,0 +1,52 @@
+# 仅供隔离的本地 P5 压测环境使用。生产环境继续使用 application.yaml 中的认证配置。
+server:
+  port: 18080
+  tomcat:
+    accept-count: 1200
+    max-connections: 2000
+    threads:
+      max: 400
+      min-spare: 20
+
+spring:
+  datasource:
+    # P5 必须使用独立数据库；密码仍由项目根目录 .env 提供，禁止写入本文件。
+    url: jdbc:mysql://127.0.0.1:3306/palm_bank_p5?useUnicode=true&characterEncoding=UTF8&useSSL=false&serverTimezone=Asia/Shanghai
+    username: palm_bank_app
+    password: ${DB_PASSWORD}
+  kafka:
+    bootstrap-servers: localhost:9092
+  redis:
+    redisson:
+      config: |
+        singleServerConfig:
+          idleConnectionTimeout: 10000
+          connectTimeout: 10000
+          timeout: 3000
+          retryAttempts: 3
+          retryInterval: 1500
+          subscriptionsPerConnection: 5
+          address: "${REDIS_ADDRESS:redis://127.0.0.1:6379}"
+          subscriptionConnectionMinimumIdleSize: 1
+          subscriptionConnectionPoolSize: 5
+          connectionMinimumIdleSize: 16
+          connectionPoolSize: 64
+          # 与日常本地开发使用的 DB 0 隔离；仅用于 P5 压测。
+          database: ${P5_REDIS_DATABASE:14}
+        threads: 0
+        nettyThreads: 0
+
+benefit:
+  kafka:
+    bootstrap-servers: localhost:9092
+    topic: p5-ai-entitlement-claim-v1
+    dlt-topic: p5-ai-entitlement-claim-v1.DLT
+    group-id: p5-ai-entitlement-issuer
+    partitions: 3
+  claim:
+    # 场景 2 要验证 1000 用户争抢 100 份库存，不能先被生产默认限流挡住。
+    permits-per-interval: 2000
+    rate-interval-seconds: 1
+trade:
+  board:
+    refresh-enabled: false

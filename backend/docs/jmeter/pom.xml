@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>com.life.bank.palm</groupId>
+    <artifactId>p5-jmeter-tests</artifactId>
+    <version>1.0.0</version>
+    <packaging>pom</packaging>
+
+    <properties>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <jmeter.version>5.6.3</jmeter.version>
+        <scenario>01-activity-cache-hit</scenario>
+        <protocol>http</protocol>
+        <host>127.0.0.1</host>
+        <port>8080</port>
+        <activityId>95000</activityId>
+        <threads>500</threads>
+        <rampUp>10</rampUp>
+        <duration>60</duration>
+        <tokenPrefix>p5-user-</tokenPrefix>
+        <token>p5-same-user</token>
+    </properties>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>com.lazerycode.jmeter</groupId>
+                <artifactId>jmeter-maven-plugin</artifactId>
+                <version>3.8.0</version>
+                <executions>
+                    <execution>
+                        <id>configuration</id>
+                        <goals>
+                            <goal>configure</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>jmeter-tests</id>
+                        <goals>
+                            <goal>jmeter</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>jmeter-check-results</id>
+                        <goals>
+                            <goal>results</goal>
+                        </goals>
+                    </execution>
+                </executions>
+                <configuration>
+                    <jmeterVersion>${jmeter.version}</jmeterVersion>
+                    <generateReports>true</generateReports>
+                    <resultsFileFormat>csv</resultsFileFormat>
+                    <testResultsTimestamp>false</testResultsTimestamp>
+                    <testFilesIncluded>
+                        <jMeterTestFile>${scenario}.jmx</jMeterTestFile>
+                    </testFilesIncluded>
+                    <propertiesUser>
+                        <protocol>${protocol}</protocol>
+                        <host>${host}</host>
+                        <port>${port}</port>
+                        <activityId>${activityId}</activityId>
+                        <threads>${threads}</threads>
+                        <rampUp>${rampUp}</rampUp>
+                        <duration>${duration}</duration>
+                        <tokenPrefix>${tokenPrefix}</tokenPrefix>
+                        <token>${token}</token>
+                        <sample_variables>business_code</sample_variables>
+                    </propertiesUser>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>

@@ -1,0 +1,275 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.life.bank.palm.dao.community.mapper.CommunityPostMapper">
+
+    <sql id="railVisible">
+        <bind name="railScope" value="@com.life.bank.palm.dao.rail.RailCaseScope@current()"/>
+        <if test="railScope != null">
+            AND community_post.visible = 1 AND community_post.project_id = #{railScope.project}
+            AND (community_post.section_id IS NULL OR community_post.section_id = #{railScope.section})
+            AND EXISTS (SELECT 1 FROM rail_project_member reader_member JOIN rail_section_role reader_role
+                ON reader_role.project_id=reader_member.project_id AND reader_role.user_id=reader_member.user_id
+                WHERE reader_member.project_id=community_post.project_id AND reader_member.active=1
+                  AND reader_member.user_id=#{railScope.actor} AND reader_role.section_id=#{railScope.section} AND reader_role.active=1)
+            AND EXISTS (SELECT 1 FROM rail_project_member author_member JOIN rail_section_role author_role
+                ON author_role.project_id=author_member.project_id AND author_role.user_id=author_member.user_id
+                WHERE author_member.active=1 AND author_role.active=1
+                AND (community_post.section_id IS NULL OR author_role.section_id=community_post.section_id)
+                AND author_member.project_id=community_post.project_id AND author_member.user_id=community_post.user_id)
+        </if>
+    </sql>
+
+    <resultMap id="BaseResultMap" type="com.life.bank.palm.dao.community.pojo.CommunityPostPO">
+            <id property="id" column="id" jdbcType="BIGINT"/>
+            <result property="title" column="title" jdbcType="VARCHAR"/>
+            <result property="content" column="content" jdbcType="VARCHAR"/>
+            <result property="richContent" column="rich_content" jdbcType="VARCHAR"/>
+            <result property="userId" column="user_id" jdbcType="INTEGER"/>
+            <result property="zanCnt" column="zan_cnt" jdbcType="INTEGER"/>
+            <result property="collectCnt" column="collect_cnt" jdbcType="INTEGER"/>
+            <result property="viewCnt" column="view_cnt" jdbcType="INTEGER"/>
+            <result property="createTime" column="create_time" jdbcType="TIMESTAMP"/>
+            <result property="updateTime" column="update_time" jdbcType="TIMESTAMP"/>
+            <result property="sectionId" column="section_id"/>
+            <result property="resourceId" column="resource_id"/>
+            <result property="activityId" column="activity_id"/>
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        id,title,content,
+        rich_content,user_id,zan_cnt,
+        collect_cnt,view_cnt,create_time,
+        update_time
+        <bind name="railScope" value="@com.life.bank.palm.dao.rail.RailCaseScope@current()"/>
+        <if test="railScope != null">, section_id, resource_id, activity_id</if>
+    </sql>
+
+    <select id="selectByPrimaryKey" parameterType="java.lang.Long" resultMap="BaseResultMap">
+        select
+        <include refid="Base_Column_List"/>
+        from community_post
+        where id = #{id,jdbcType=BIGINT}
+        <include refid="railVisible"/>
+    </select>
+
+    <delete id="deleteByPrimaryKey" parameterType="java.lang.Long">
+        delete
+        from community_post
+        where id = #{id,jdbcType=BIGINT}
+        <include refid="railVisible"/>
+    </delete>
+    <insert id="insert" keyColumn="id" keyProperty="id"
+            parameterType="com.life.bank.palm.dao.community.pojo.CommunityPostPO" useGeneratedKeys="true">
+        insert into community_post
+        ( id, title, content
+        , rich_content, user_id, zan_cnt
+        , collect_cnt, view_cnt, create_time
+        , update_time)
+        values ( #{id,jdbcType=BIGINT}, #{title,jdbcType=VARCHAR}, #{content,jdbcType=VARCHAR}
+               , #{richContent,jdbcType=VARCHAR}, #{userId,jdbcType=INTEGER}, #{zanCnt,jdbcType=VARCHAR}
+               , #{collectCnt,jdbcType=VARCHAR}, #{viewCnt,jdbcType=VARCHAR}, #{createTime,jdbcType=TIMESTAMP}
+               , #{updateTime,jdbcType=TIMESTAMP})
+    </insert>
+    <insert id="insertSelective" keyColumn="id" keyProperty="id"
+            parameterType="com.life.bank.palm.dao.community.pojo.CommunityPostPO" useGeneratedKeys="true">
+        insert into community_post
+        <bind name="railScope" value="@com.life.bank.palm.dao.rail.RailCaseScope@current()"/>
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="railScope != null">project_id,section_id,resource_id,activity_id,</if>
+            <if test="id != null">id,</if>
+            <if test="title != null">title,</if>
+            <if test="content != null">content,</if>
+            <if test="richContent != null">rich_content,</if>
+            <if test="userId != null">user_id,</if>
+            <if test="zanCnt != null">zan_cnt,</if>
+            <if test="collectCnt != null">collect_cnt,</if>
+            <if test="viewCnt != null">view_cnt,</if>
+            <if test="createTime != null">create_time,</if>
+            <if test="updateTime != null">update_time,</if>
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="railScope != null">#{railScope.project},#{sectionId},#{resourceId},#{activityId},</if>
+            <if test="id != null">#{id,jdbcType=BIGINT},</if>
+            <if test="title != null">#{title,jdbcType=VARCHAR},</if>
+            <if test="content != null">#{content,jdbcType=VARCHAR},</if>
+            <if test="richContent != null">#{richContent,jdbcType=VARCHAR},</if>
+            <if test="userId != null">#{userId,jdbcType=INTEGER},</if>
+            <if test="zanCnt != null">#{zanCnt,jdbcType=VARCHAR},</if>
+            <if test="collectCnt != null">#{collectCnt,jdbcType=VARCHAR},</if>
+            <if test="viewCnt != null">#{viewCnt,jdbcType=VARCHAR},</if>
+            <if test="createTime != null">#{createTime,jdbcType=TIMESTAMP},</if>
+            <if test="updateTime != null">#{updateTime,jdbcType=TIMESTAMP},</if>
+        </trim>
+    </insert>
+    <update id="updateByPrimaryKeySelective" parameterType="com.life.bank.palm.dao.community.pojo.CommunityPostPO">
+        update community_post
+        <set>
+            <if test="title != null">
+                title = #{title,jdbcType=VARCHAR},
+            </if>
+            <if test="content != null">
+                content = #{content,jdbcType=VARCHAR},
+            </if>
+            <if test="richContent != null">
+                rich_content = #{richContent,jdbcType=VARCHAR},
+            </if>
+            <if test="userId != null">
+                user_id = #{userId,jdbcType=INTEGER},
+            </if>
+            <if test="zanCnt != null">
+                zan_cnt = #{zanCnt,jdbcType=VARCHAR},
+            </if>
+            <if test="collectCnt != null">
+                collect_cnt = #{collectCnt,jdbcType=VARCHAR},
+            </if>
+            <if test="viewCnt != null">
+                view_cnt = #{viewCnt,jdbcType=VARCHAR},
+            </if>
+            <if test="createTime != null">
+                create_time = #{createTime,jdbcType=TIMESTAMP},
+            </if>
+            <if test="updateTime != null">
+                update_time = #{updateTime,jdbcType=TIMESTAMP},
+            </if>
+        </set>
+        where id = #{id,jdbcType=BIGINT}
+        <include refid="railVisible"/>
+    </update>
+    <update id="updateByPrimaryKey" parameterType="com.life.bank.palm.dao.community.pojo.CommunityPostPO">
+        update community_post
+        set title        = #{title,jdbcType=VARCHAR},
+            content      = #{content,jdbcType=VARCHAR},
+            rich_content = #{richContent,jdbcType=VARCHAR},
+            user_id      = #{userId,jdbcType=INTEGER},
+            zan_cnt      = #{zanCnt,jdbcType=VARCHAR},
+            collect_cnt  = #{collectCnt,jdbcType=VARCHAR},
+            view_cnt     = #{viewCnt,jdbcType=VARCHAR},
+            create_time  = #{createTime,jdbcType=TIMESTAMP},
+            update_time  = #{updateTime,jdbcType=TIMESTAMP}
+        where id = #{id,jdbcType=BIGINT}
+        <include refid="railVisible"/>
+    </update>
+    <select id="getByUserId" resultMap="BaseResultMap">
+        select
+        <include refid="Base_Column_List"/>
+        from community_post
+        where
+        user_id = #{userId,jdbcType=NUMERIC}
+        <include refid="railVisible"/>
+        limit #{offset,jdbcType=NUMERIC},#{limit,jdbcType=NUMERIC}
+    </select>
+    <select id="getByTitleLikeOrderByIdDesc" resultMap="BaseResultMap">
+        select
+        <include refid="Base_Column_List"/>
+        from community_post
+        where
+        <if test="title != null">
+            title like #{title,jdbcType=VARCHAR} and
+        </if>
+        1=1 <include refid="railVisible"/>
+        order by id desc
+        limit #{offset,jdbcType=NUMERIC},#{limit,jdbcType=NUMERIC}
+    </select>
+
+    <select id="getByTitleLikeCount" resultType="int">
+        select
+            count(*)
+        from community_post
+        where
+        <if test="title != null">
+            title like #{title,jdbcType=VARCHAR} and
+        </if>
+        1=1 <include refid="railVisible"/>
+    </select>
+
+
+
+    <select id="search" resultMap="BaseResultMap">
+        select
+        <include refid="Base_Column_List"/>
+        from community_post
+        where
+        <if test="keywords != null">
+            (
+            title like concat('%',#{keywords,jdbcType=VARCHAR},'%')
+            or
+            rich_content like concat('%',#{keywords,jdbcType=VARCHAR},'%')
+            or
+            content like concat('%',#{keywords,jdbcType=VARCHAR},'%')
+            )
+            and
+        </if>
+        1=1 <include refid="railVisible"/>
+        order by id desc
+        limit #{offset,jdbcType=NUMERIC},#{limit,jdbcType=NUMERIC}
+    </select>
+
+    <select id="searchCount" resultType="int">
+        select
+            count(*)
+        from community_post
+        where
+        <if test="keywords != null">
+            (
+            title like concat('%',#{keywords,jdbcType=VARCHAR},'%')
+            or
+            rich_content like concat('%',#{keywords,jdbcType=VARCHAR},'%')
+            or
+            content like concat('%',#{keywords,jdbcType=VARCHAR},'%')
+            )
+            and
+        </if>
+        1=1 <include refid="railVisible"/>
+    </select>
+    <update id="updateZanCntById">
+        update community_post
+        set zan_cnt = greatest(coalesce(zan_cnt, 0) + #{zanDelta,jdbcType=NUMERIC}, 0)
+        where
+        id = #{id,jdbcType=NUMERIC}
+        <include refid="railVisible"/>
+    </update>
+    <update id="updateCollectCntById">
+        update community_post
+        set collect_cnt = greatest(coalesce(collect_cnt, 0) + #{collectDelta,jdbcType=NUMERIC}, 0)
+        where
+        id = #{id,jdbcType=NUMERIC}
+        <include refid="railVisible"/>
+    </update>
+    <update id="updateViewCntById">
+        update community_post
+        set view_cnt = greatest(coalesce(view_cnt, 0) + #{viewDelta,jdbcType=NUMERIC}, 0)
+        where id = #{id,jdbcType=NUMERIC}
+        <include refid="railVisible"/>
+    </update>
+    <select id="selectByIdIn" resultMap="BaseResultMap">
+        select
+        <include refid="Base_Column_List"/>
+        from community_post
+        where
+        id in
+        <foreach collection="idList" item="item" open="(" close=")" separator=",">
+            #{item,jdbcType=NUMERIC}
+        </foreach>
+        <include refid="railVisible"/>
+    </select>
+    <select id="maxPostId" resultType="long">
+        SELECT COALESCE(MAX(id), 0) FROM community_post WHERE 1=1 <include refid="railVisible"/>
+    </select>
+    <select id="authorTimeline" resultMap="BaseResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM community_post
+        WHERE user_id = #{userId} <include refid="railVisible"/>
+        <if test="maxId != null">AND id &lt;= #{maxId}</if>
+        <if test="beforeTime != null">
+            AND (create_time &lt; #{beforeTime,jdbcType=TIMESTAMP}
+                OR (create_time = #{beforeTime,jdbcType=TIMESTAMP} AND id &lt; #{beforeId}))
+        </if>
+        ORDER BY create_time DESC, id DESC LIMIT #{limit}
+    </select>
+    <update id="withdrawCase">
+        UPDATE community_post SET visible=0 WHERE id=#{id} AND user_id=#{actor}
+        <include refid="railVisible"/>
+        <if test="railScope == null">AND 1=0</if>
+    </update>
+</mapper>

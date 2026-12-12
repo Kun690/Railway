@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.life.bank.palm.dao.community.mapper.CommunityPostViewMapper">
+    <insert id="insert">
+        INSERT INTO community_post_view (post_id, viewer_id, view_day)
+        VALUES (#{postId,jdbcType=BIGINT}, #{viewerId,jdbcType=INTEGER}, #{viewDay,jdbcType=VARCHAR})
+    </insert>
+    <select id="currentViewCount" resultType="java.lang.Integer">
+        SELECT COALESCE(view_cnt, 0) FROM community_post WHERE id = #{postId} FOR UPDATE
+    </select>
+</mapper>

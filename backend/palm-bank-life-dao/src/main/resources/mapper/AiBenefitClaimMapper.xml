@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.life.bank.palm.dao.benefit.mapper.AiBenefitClaimMapper">
+
+    <resultMap id="BaseResultMap" type="com.life.bank.palm.dao.benefit.pojo.AiBenefitClaimPO">
+        <id property="id" column="id" jdbcType="BIGINT"/>
+        <result property="eventId" column="event_id" jdbcType="VARCHAR"/>
+        <result property="activityId" column="activity_id" jdbcType="BIGINT"/>
+        <result property="userId" column="user_id" jdbcType="INTEGER"/>
+        <result property="quotaAmount" column="quota_amount" jdbcType="INTEGER"/>
+        <result property="status" column="claim_status" jdbcType="TINYINT"/>
+        <result property="requestId" column="request_id" jdbcType="VARCHAR"/>
+        <result property="occurredAt" column="occurred_at" jdbcType="TIMESTAMP"/>
+        <result property="failReason" column="fail_reason" jdbcType="VARCHAR"/>
+        <result property="createTime" column="create_time" jdbcType="TIMESTAMP"/>
+        <result property="updateTime" column="update_time" jdbcType="TIMESTAMP"/>
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        id, event_id, activity_id, user_id, quota_amount, claim_status, request_id,
+        occurred_at, fail_reason, create_time, update_time
+    </sql>
+
+    <select id="selectByEventId" resultMap="BaseResultMap">
+        select <include refid="Base_Column_List"/>
+        from ai_benefit_claim
+        where event_id = #{eventId,jdbcType=VARCHAR}
+    </select>
+
+    <select id="selectByActivityAndUser" resultMap="BaseResultMap">
+        select <include refid="Base_Column_List"/>
+        from ai_benefit_claim
+        where activity_id = #{activityId,jdbcType=BIGINT}
+          and user_id = #{userId,jdbcType=INTEGER}
+    </select>
+
+    <insert id="insertIgnore">
+        insert ignore into ai_benefit_claim
+            (id, event_id, activity_id, user_id, quota_amount, claim_status, request_id,
+             occurred_at, fail_reason, create_time, update_time)
+        values
+            (#{id,jdbcType=BIGINT}, #{eventId,jdbcType=VARCHAR}, #{activityId,jdbcType=BIGINT},
+             #{userId,jdbcType=INTEGER}, #{quotaAmount,jdbcType=INTEGER}, #{status,jdbcType=TINYINT},
+             #{requestId,jdbcType=VARCHAR}, #{occurredAt,jdbcType=TIMESTAMP},
+             #{failReason,jdbcType=VARCHAR}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+    </insert>
+
+    <update id="updateStatusByEventId">
+        update ai_benefit_claim
+        set claim_status = #{status,jdbcType=TINYINT},
+            fail_reason = #{failReason,jdbcType=VARCHAR},
+            update_time = CURRENT_TIMESTAMP
+        where event_id = #{eventId,jdbcType=VARCHAR}
+          and claim_status != 1
+    </update>
+</mapper>

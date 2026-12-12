@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.life.bank.palm.dao.rail.RailRosterMapper">
+    <sql id="memberRoles">
+        FROM rail_section_role r JOIN rail_project_member m
+          ON m.project_id = r.project_id AND m.user_id = r.user_id
+    </sql>
+    <sql id="activeMember">
+        r.user_id = #{actor} AND r.active = 1 AND m.active = 1
+    </sql>
+    <select id="scopes" resultType="com.life.bank.palm.dao.rail.RailScope">
+        SELECT p.id AS projectId, p.name AS projectName, s.id AS sectionId, s.name AS sectionName,
+               GROUP_CONCAT(r.role_code ORDER BY r.role_code) AS roles
+        <include refid="com.life.bank.palm.dao.rail.RailRosterMapper.memberRoles"/>
+        JOIN rail_project p ON p.id = r.project_id
+        JOIN rail_section s ON s.project_id = p.id AND s.id = r.section_id
+        WHERE <include refid="com.life.bank.palm.dao.rail.RailRosterMapper.activeMember"/>
+        GROUP BY p.id, p.name, s.id, s.name ORDER BY p.id, s.id
+    </select>
+    <select id="hasScope" resultType="boolean">
+        SELECT EXISTS (SELECT 1 <include refid="com.life.bank.palm.dao.rail.RailRosterMapper.memberRoles"/>
+            WHERE <include refid="com.life.bank.palm.dao.rail.RailRosterMapper.activeMember"/> AND r.project_id = #{project} AND r.section_id = #{section})
+    </select>
+    <sql id="visiblePeople">
+        FROM rail_person f
+        WHERE f.project_id = #{project} AND f.section_id = #{section}
+          AND EXISTS (SELECT 1 <include refid="com.life.bank.palm.dao.rail.RailRosterMapper.memberRoles"/>
+              WHERE <include refid="com.life.bank.palm.dao.rail.RailRosterMapper.activeMember"/>
+                AND r.project_id = f.project_id AND r.section_id = f.section_id
+                AND (r.role_code IN ('MATERIAL_CLERK','SAFETY_DIRECTOR','SAFETY_OFFICER','TRAINING_ADMIN')
+                     OR (r.role_code = 'MEMBER' AND f.user_id = r.user_id)))
+    </sql>
+    <sql id="summary">f.id, f.person_no AS personNo, f.person_type AS personType, f.name</sql>
+    <select id="people" resultType="com.life.bank.palm.dao.rail.RailPerson">
+        SELECT <include refid="summary"/> <include refid="visiblePeople"/>
+        ORDER BY f.id LIMIT #{limit} OFFSET #{offset}
+    </select>
+    <select id="countPeople" resultType="int">SELECT COUNT(*) <include refid="visiblePeople"/></select>
+    <select id="person" resultType="com.life.bank.palm.dao.rail.RailPerson">
+        SELECT <include refid="summary"/>, f.contact, f.position_name AS positionName,
+               f.education, f.speciality, f.experience_years AS experienceYears, f.team,
+               f.trade_name AS tradeName, f.special_operation AS specialOperation, f.certificate,
+               f.has_credential_file AS hasCredentialFile, f.entry_date AS entryDate, f.exit_date AS exitDate
+        <include refid="visiblePeople"/> AND f.id = #{id}
+    </select>
+</mapper>

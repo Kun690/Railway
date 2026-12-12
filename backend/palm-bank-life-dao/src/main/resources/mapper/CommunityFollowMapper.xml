@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.life.bank.palm.dao.community.mapper.CommunityFollowMapper">
+    <sql id="projectColumn"><bind name="railScope" value="@com.life.bank.palm.dao.rail.RailCaseScope@current()"/><if test="railScope != null">project_id,</if></sql>
+    <sql id="projectValue"><if test="railScope != null">#{railScope.project},</if></sql>
+    <sql id="inProject"><bind name="railScope" value="@com.life.bank.palm.dao.rail.RailCaseScope@current()"/><if test="railScope != null">AND project_id=#{railScope.project}</if></sql>
+    <sql id="eligibleUser">
+        <bind name="railScope" value="@com.life.bank.palm.dao.rail.RailCaseScope@current()"/>
+        <if test="railScope != null">AND f.project_id=#{railScope.project}
+            AND EXISTS (SELECT 1 FROM rail_project_member m JOIN rail_section_role s
+                ON s.project_id=m.project_id AND s.user_id=m.user_id AND s.active=1
+                WHERE m.project_id=f.project_id AND m.user_id=u.id AND m.active=1)
+        </if>
+    </sql>
+    <select id="eligible" resultType="boolean">
+        SELECT EXISTS(SELECT 1 FROM rail_project_member m JOIN rail_section_role s
+            ON s.project_id=m.project_id AND s.user_id=m.user_id AND s.active=1
+            WHERE m.project_id=#{project} AND m.user_id=#{userId} AND m.active=1)
+    </select>
+    <insert id="follow">
+        INSERT INTO community_follow(<include refid="projectColumn"/>follower_id, followed_id) VALUES(<include refid="projectValue"/>#{followerId}, #{followedId})
+        ON DUPLICATE KEY UPDATE follower_id = follower_id
+    </insert>
+    <delete id="unfollow">
+        DELETE FROM community_follow WHERE follower_id = #{followerId} AND followed_id = #{followedId} <include refid="inProject"/>
+    </delete>
+    <select id="countFollowing" resultType="int">
+        <bind name="railScope" value="@com.life.bank.palm.dao.rail.RailCaseScope@current()"/>
+        <choose><when test="railScope != null">
+            SELECT COUNT(*) FROM community_follow f JOIN user u ON u.id=f.followed_id AND u.is_delete=0
+            WHERE f.follower_id=#{userId} <include refid="eligibleUser"/>
+        </when><otherwise>SELECT COUNT(*) FROM community_follow WHERE follower_id=#{userId}</otherwise></choose>
+    </select>
+    <select id="followingIds" resultType="int">
+        SELECT f.followed_id FROM community_follow f JOIN user u ON u.id = f.followed_id AND u.is_delete = 0
+        WHERE f.follower_id = #{userId} <include refid="eligibleUser"/> ORDER BY f.followed_id
+    </select>
+    <sql id="relationFilter">
+        FROM community_follow f JOIN user u ON u.is_delete = 0 AND u.id =
+        <choose><when test="followers">f.follower_id</when><otherwise>f.followed_id</otherwise></choose>
+        WHERE
+        <choose><when test="followers">f.followed_id</when><otherwise>f.follower_id</otherwise></choose>
+        = #{userId} <include refid="eligibleUser"/>
+    </sql>
+    <select id="relationPage" resultType="int">
+        SELECT u.id <include refid="relationFilter"/>
+        ORDER BY f.create_time DESC, u.id DESC LIMIT #{offset}, #{limit}
+    </select>
+    <select id="relationCount" resultType="int">
+        SELECT COUNT(*) <include refid="relationFilter"/>
+    </select>
+    <select id="followingAuthors" resultType="com.life.bank.palm.dao.community.pojo.FollowAuthorPO">
+        SELECT f.followed_id AS userId, COALESCE(r.revision, 0) AS revision
+        FROM community_follow f JOIN user u ON u.id = f.followed_id AND u.is_delete = 0
+        LEFT JOIN community_author_revision r ON r.user_id = f.followed_id <bind name="railScope" value="@com.life.bank.palm.dao.rail.RailCaseScope@current()"/><if test="railScope != null">AND r.project_id=f.project_id</if>
+        WHERE f.follower_id = #{userId} <include refid="eligibleUser"/> ORDER BY f.followed_id
+    </select>
+    <insert id="bumpAuthorRevision">
+        INSERT INTO community_author_revision(<include refid="projectColumn"/>user_id, revision) VALUES(<include refid="projectValue"/>#{userId}, 1)
+        ON DUPLICATE KEY UPDATE revision = revision + 1
+    </insert>
+</mapper>

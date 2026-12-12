@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.life.bank.palm.dao.benefit.mapper.AiBenefitActivityMapper">
+
+    <resultMap id="BaseResultMap" type="com.life.bank.palm.dao.benefit.pojo.AiBenefitActivityPO">
+        <id property="id" column="id" jdbcType="BIGINT"/>
+        <result property="activityName" column="activity_name" jdbcType="VARCHAR"/>
+        <result property="status" column="status" jdbcType="TINYINT"/>
+        <result property="totalStock" column="total_stock" jdbcType="INTEGER"/>
+        <result property="availableStock" column="available_stock" jdbcType="INTEGER"/>
+        <result property="quotaAmount" column="quota_amount" jdbcType="INTEGER"/>
+        <result property="beginTime" column="begin_time" jdbcType="TIMESTAMP"/>
+        <result property="endTime" column="end_time" jdbcType="TIMESTAMP"/>
+        <result property="version" column="version" jdbcType="INTEGER"/>
+        <result property="createTime" column="create_time" jdbcType="TIMESTAMP"/>
+        <result property="updateTime" column="update_time" jdbcType="TIMESTAMP"/>
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        id, activity_name, status, total_stock, available_stock, quota_amount,
+        begin_time, end_time, version, create_time, update_time
+    </sql>
+
+    <select id="selectById" resultMap="BaseResultMap">
+        select <include refid="Base_Column_List"/>
+        from ai_benefit_activity
+        where id = #{id,jdbcType=BIGINT}
+    </select>
+
+    <insert id="insertSelective">
+        insert into ai_benefit_activity
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="id != null">id,</if>
+            <if test="activityName != null">activity_name,</if>
+            <if test="status != null">status,</if>
+            <if test="totalStock != null">total_stock,</if>
+            <if test="availableStock != null">available_stock,</if>
+            <if test="quotaAmount != null">quota_amount,</if>
+            <if test="beginTime != null">begin_time,</if>
+            <if test="endTime != null">end_time,</if>
+            <if test="version != null">version,</if>
+            <if test="createTime != null">create_time,</if>
+            <if test="updateTime != null">update_time,</if>
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="id != null">#{id,jdbcType=BIGINT},</if>
+            <if test="activityName != null">#{activityName,jdbcType=VARCHAR},</if>
+            <if test="status != null">#{status,jdbcType=TINYINT},</if>
+            <if test="totalStock != null">#{totalStock,jdbcType=INTEGER},</if>
+            <if test="availableStock != null">#{availableStock,jdbcType=INTEGER},</if>
+            <if test="quotaAmount != null">#{quotaAmount,jdbcType=INTEGER},</if>
+            <if test="beginTime != null">#{beginTime,jdbcType=TIMESTAMP},</if>
+            <if test="endTime != null">#{endTime,jdbcType=TIMESTAMP},</if>
+            <if test="version != null">#{version,jdbcType=INTEGER},</if>
+            <if test="createTime != null">#{createTime,jdbcType=TIMESTAMP},</if>
+            <if test="updateTime != null">#{updateTime,jdbcType=TIMESTAMP},</if>
+        </trim>
+    </insert>
+
+    <update id="updateByIdAndVersion">
+        update ai_benefit_activity
+        set activity_name = #{activityName,jdbcType=VARCHAR},
+            status = #{status,jdbcType=TINYINT},
+            total_stock = #{totalStock,jdbcType=INTEGER},
+            available_stock = #{availableStock,jdbcType=INTEGER},
+            quota_amount = #{quotaAmount,jdbcType=INTEGER},
+            begin_time = #{beginTime,jdbcType=TIMESTAMP},
+            end_time = #{endTime,jdbcType=TIMESTAMP},
+            version = version + 1,
+            update_time = CURRENT_TIMESTAMP
+        where id = #{id,jdbcType=BIGINT}
+          and version = #{version,jdbcType=INTEGER}
+    </update>
+
+    <update id="decrementAvailableStock">
+        update ai_benefit_activity
+        set available_stock = available_stock - 1,
+            version = version + 1,
+            update_time = CURRENT_TIMESTAMP
+        where id = #{id,jdbcType=BIGINT}
+          and status = 1
+          and available_stock &gt; 0
+    </update>
+
+    <select id="selectWarmupCandidates" resultMap="BaseResultMap">
+        select <include refid="Base_Column_List"/>
+        from ai_benefit_activity
+        where status = #{enabledStatus,jdbcType=TINYINT}
+          and begin_time &lt;= #{warmupDeadline,jdbcType=TIMESTAMP}
+          and end_time &gt; #{now,jdbcType=TIMESTAMP}
+        order by begin_time asc, id asc
+    </select>
+</mapper>

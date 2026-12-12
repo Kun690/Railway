@@ -1,0 +1,185 @@
+const assert = require('node:assert/strict')
+const path = require('node:path')
+const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright')
+
+// Run from the isolated backend fixture so the SQL, Kafka and browser assertions share one project.
+module.exports = async function verify({project,id,uiPort,proxyPort,dir,replay,advance,live,checkLease}) {
+  const {preview}=await import('vite')
+  const server=await preview({root:path.resolve(__dirname,'..'),mode:'railway',build:{outDir:'target/rail-dist'},
+    preview:{host:'127.0.0.1',port:uiPort,strictPort:true,proxy:{'/palm':{target:'http://127.0.0.1:'+proxyPort}}}})
+  let browser
+  try {
+    browser=await chromium.launch({executablePath:process.env.PLAYWRIGHT_CHROME_EXECUTABLE})
+    const baseURL='http://127.0.0.1:'+uiPort, scope=project+'/12', root='/palm/bank/rail/projects/'+project
+    const section=root+'/sections/12', t=section+'/training', c=section+'/community'
+    const errors=[]
+    async function user(n,width) {
+      const ctx=await browser.newContext({baseURL,viewport:{width,height:844},hasTouch:true})
+      const page=await ctx.newPage()
+      page.setDefaultTimeout(12000)
+      page.on('pageerror',e=>errors.push(e.message))
+      const r=await ctx.request.post('/palm/bank/user/login',{data:{phone:'13900000'+n,password:'RailDemo2026!'}})
+      assert.equal((await r.json()).code,0)
+      return page
+    }
+    async function get(page,url) {
+      const r=await (await page.request.get(url)).json()
+      assert.equal(r.code,0,r.msg); return r.data
+    }
+    async function mobile(page,name) {
+      const dimensions=await page.evaluate(()=>[window.innerWidth,document.documentElement.clientWidth,document.documentElement.scrollWidth])
+      assert.equal(dimensions[0],page.viewportSize().width,name+' viewport')
+      assert.ok(dimensions[2]<=dimensions[1]+1,name+' horizontal overflow '+dimensions)
+      await page.screenshot({path:path.join(dir,name+'.png')})
+    }
+    const clerk=await user(501,390), member=await user(502,375), director=await user(504,390), west=await user(503,375)
+    await clerk.goto('/transfer?scope='+project+'/11')
+    await clerk.getByLabel('业务类型').selectOption('TRANSFER')
+    await clerk.getByLabel('接收库位').selectOption(String(id+1))
+    await clerk.getByLabel('数量（平方米）').fill('12.50')
+    await clerk.getByLabel('凭据行号').fill('CORE-12.50')
+    let submitted
+    await clerk.route('**/stock-movements',async route=>{
+      submitted=route.request().postDataJSON()
+      assert.equal((await (await route.fetch()).json()).code,0)
+      await route.abort('failed')
+    },{times:1})
+    await clerk.getByRole('button',{name:'确认登记'}).click()
+    await clerk.getByText('提交结果待确认，请用原单重试。').waitFor()
+    await clerk.reload()
+    const retry=clerk.waitForRequest(r=>r.method()==='POST' && r.url().endsWith('/stock-movements'))
+    await clerk.getByRole('button',{name:'重试原单'}).click()
+    assert.deepEqual((await retry).postDataJSON(),submitted)
+    await clerk.getByText('已登记 · CORE-12.50 · 流水号 '+submitted.token).waitFor()
+    assert.deepEqual((await get(clerk,root+'/stocks')).map(s=>s.quantity),['87.50','32.50'])
+    assert.equal((await get(clerk,root+'/stock-movements?kind=TRANSFER')).totalSize,1)
+    await mobile(clerk,'01-stock')
+    console.log('PASS mobile transfer, lost response and same-Token retry')
+
+    async function training(page) {
+      await page.goto('/benefit?scope='+scope)
+      await page.getByLabel('班次或次数包').selectOption(String(id))
+    }
+    await training(director)
+    await director.locator('input[type=file]').setInputFiles({name:'core.pdf',mimeType:'application/pdf',buffer:require('./rail-training-acceptance.cjs').samplePdf()})
+    await director.getByLabel('发布范围').selectOption('PROJECT')
+    const saved=director.waitForResponse(r=>r.url().endsWith('/resources') && r.request().method()==='POST')
+    await director.getByRole('button',{name:'上传资料'}).click()
+    assert.equal((await (await saved).json()).code,0)
+    const asset=(await get(director,t+'/resources'))[0].id
+    await director.getByText('调整活动名称、时间或状态').click()
+    await director.getByLabel('申请状态').selectOption('1')
+    const opened=director.waitForResponse(r=>r.url().endsWith('/activities/'+id) && r.request().method()==='PUT')
+    await director.getByRole('button',{name:'保存配置'}).click()
+    assert.equal((await (await opened).json()).code,0)
+    await training(member)
+    await member.getByRole('button',{name:'申请实训名额'}).click()
+    await member.getByText('报名已确认',{exact:true}).waitFor({timeout:40000})
+    await member.reload()
+    await member.getByText('报名已确认',{exact:true}).waitFor()
+    const claim=await get(member,t+'/claims/activity/'+id)
+    await replay(claim.eventId)
+    await mobile(member,'02-registration')
+    await training(director)
+    await director.getByLabel('实际参加人员').selectOption(String(id))
+    const day=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai'}).format(new Date())
+    await director.getByLabel('培训日期').fill(day)
+    await director.getByLabel('培训内容').fill('防护网实训登记')
+    await director.getByLabel('成绩或考核结果').fill('合格')
+    await director.getByLabel('培训资料',{exact:true}).selectOption(String(asset))
+    await director.getByRole('button',{name:'保存出勤'}).click()
+    await director.getByText('出勤已写入人员档案').waitFor()
+    await member.goto('/rail?scope='+scope)
+    await member.getByRole('cell',{name:'Test Person'}).getByRole('button').click()
+    await member.getByText('防护网实训登记',{exact:false}).first().waitFor()
+    assert.equal((await get(member,t+'/people/'+id)).length,1)
+    console.log('PASS confirmed registration after reload, Kafka replay, attendance and own personnel file')
+
+    const title='防护网实训案例'
+    const community='/community?scope='+scope
+    await director.goto(community)
+    await director.getByPlaceholder('标题').fill(title)
+    await director.getByPlaceholder('内容',{exact:true}).fill('现场实训已核对防护网交接与培训资料。')
+    await director.getByLabel('关联培训').selectOption(String(id))
+    await director.getByLabel('关联资料').selectOption(String(asset))
+    await director.getByRole('button',{name:'发布',exact:true}).click()
+    await director.getByText(title,{exact:true}).waitFor()
+    const post=(await get(director,c+'/post/index-list')).result[0]
+    assert.equal(post.resourceId,asset); assert.equal(post.activityId,id)
+    await member.goto(community)
+    const card=member.locator('.feed-item').filter({hasText:title})
+    await card.getByRole('button',{name:/^关注 /}).click()
+    await member.getByText('关注动态',{exact:true}).click()
+    const viewed=member.waitForResponse(r=>r.url().includes('/effective-view') && r.request().method()==='POST')
+    await card.scrollIntoViewIfNeeded()
+    assert.equal((await (await viewed).json()).data.counted,true)
+    await mobile(member,'03-following')
+    await card.getByRole('button',{name:'收藏',exact:true}).click()
+    await card.getByRole('button',{name:'取消收藏'}).waitFor()
+    await card.getByRole('button',{name:'查看评论'}).click()
+    await member.getByPlaceholder('写下评论').fill('交接面积已核对吗？')
+    await member.getByRole('button',{name:'发表评论'}).click()
+    await member.getByText('交接面积已核对吗？',{exact:true}).waitFor()
+    await director.locator('.feed-item').getByRole('button',{name:'查看评论'}).click()
+    await director.getByRole('button',{name:'回复评论'}).click()
+    await director.locator('.reply-form textarea').fill('已核对交接凭据。')
+    await director.getByRole('button',{name:'发表回复'}).click()
+    await director.locator('.reply-content').filter({hasText:'已核对交接凭据。'}).first().waitFor()
+    await member.getByRole('button',{name:'查看回复'}).click()
+    await member.getByText('已核对交接凭据。',{exact:true}).waitFor()
+    await member.reload()
+    await card.scrollIntoViewIfNeeded()
+    const again=await member.waitForResponse(r=>r.url().includes('/effective-view') && r.request().method()==='POST')
+    assert.equal((await again.json()).data.counted,false)
+    const outside='/palm/bank/rail/projects/2/sections/21'
+    assert.equal((await get(west,outside+'/search/cases?q='+encodeURIComponent(title))).totalSize,0)
+    assert.ok((await get(west,outside+'/community/post/hot-list?range=daily')).result.every(row=>row.id!==post.id))
+    for (const url of [outside+'/training/resources/'+asset,outside+'/community/post/'+post.id+'/attachment'])
+      assert.notEqual((await (await west.request.get(url)).json()).code,0)
+    console.log('PASS linked case, follow feed, five-second read and repeat, discussion and other-project isolation')
+
+    assert.notEqual((await get(director,section+'/report/yesterday')).date,day)
+    const packets=[]
+    const cdp=await director.context().newCDPSession(director)
+    await cdp.send('Network.enable')
+    cdp.on('Network.eventSourceMessageReceived',e=>packets.push(e.data))
+    await advance(director,clerk,post.id)
+    await director.goto('/transfer?scope='+scope)
+    await director.getByRole('tab',{name:'物资看板'}).click()
+    await director.getByRole('link',{name:'查看昨日台账与 AI 日报'}).click()
+    await director.getByText(/实训报名 1 人次 · 实训到场 1 人次/).waitFor()
+    const facts=await get(director,section+'/report/yesterday')
+    assert.equal(facts.date,day)
+    assert.deepEqual([facts.stock[0].transfers,facts.stock[0].transferred,facts.stock[0].transferNet,facts.stock[0].closing].map(Number),[1,12.5,0,120])
+    await director.getByRole('button',{name:'核对物资单据'}).click()
+    await director.getByText(new RegExp('CORE-12.50.*'+submitted.token)).waitFor()
+    await director.getByRole('button',{name:'核对出勤登记'}).click()
+    await director.getByText(new RegExp('档案 '+id)).waitFor()
+    const row=director.locator('.daily-facts tbody tr').first()
+    await row.scrollIntoViewIfNeeded()
+    assert.ok(await row.locator('td').evaluateAll(cells=>cells.every(cell=>{
+      const rect=cell.getBoundingClientRect()
+      return rect.left>=0 && rect.right<=document.documentElement.clientWidth
+    })),'every report field must fit on the mobile page')
+    await mobile(director,'04-yesterday')
+    await director.getByText(/本项目可用额度 2 次/).waitFor()
+    await director.getByRole('button',{name:'生成昨日施工日报'}).click()
+    await director.waitForFunction(()=>document.querySelector('.communicate-item:not(.my-question) .communicate-content')?.textContent.trim().length>0,null,{timeout:90000})
+    await director.waitForFunction(()=>!document.querySelector('.connection-status')?.textContent.includes('正在生成'),null,{timeout:150000})
+    const answer=await director.locator('.communicate-item:not(.my-question) .communicate-content').last().innerText()
+    assert.ok(packets.some(p=>p.includes('[DONE]')),'SSE ended without DONE: '+answer.slice(0,200))
+    assert.ok(packets.filter(p=>!p.includes('[DONE]')).length>=2,'expected multiple SSE chunks')
+    await director.getByText(/本项目可用额度 1 次/).waitFor()
+    if (live) {
+      require('node:fs').writeFileSync(path.join(dir,'model-answer.txt'),answer)
+      for(const re of [/12\.5/,/120/,/报名/,/出勤|到场|参训/]) assert.match(answer,re)
+    } else assert.match(answer,/说明结束/)
+    await checkLease()
+    console.log('PASS displaced owner refused, empty worker slot reacquired')
+    assert.deepEqual(errors,[])
+    console.log('PASS next Beijing day, original evidence, SSE chunks='+packets.length+' and quota 2 -> 1')
+  } finally {
+    if(browser) await browser.close()
+    await new Promise(resolve=>server.httpServer.close(resolve))
+  }
+}

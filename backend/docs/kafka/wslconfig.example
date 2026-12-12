@@ -1,0 +1,4 @@
+# WSL2-wide setting: keep the swap disk on D, beside the Ubuntu virtual disk.
+# Copy to %USERPROFILE%\.wslconfig only if no configuration already exists.
+[wsl2]
+swapFile=D:\\WSL\\swap.vhdx

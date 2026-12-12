@@ -1,0 +1,133 @@
+server:
+  port: 8080
+  servlet:
+    context-path: /palm/bank
+  tomcat:
+    accept-count: ${SERVER_TOMCAT_ACCEPT_COUNT:1000}
+    max-connections: ${SERVER_TOMCAT_MAX_CONNECTIONS:2000}
+    threads:
+      max: ${SERVER_TOMCAT_MAX_THREADS:400}
+      min-spare: ${SERVER_TOMCAT_MIN_SPARE_THREADS:20}
+
+spring:
+  config:
+    import: "optional:file:.env[.properties]"
+  application:
+    name: palm-bank-life-web
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      connection-timeout: 30000
+      maximum-pool-size: 5
+      minimum-idle: 5
+      max-lifetime: 1800000
+  redis:
+    redisson:
+      config: |
+        singleServerConfig:
+          idleConnectionTimeout: 10000
+          connectTimeout: 10000
+          timeout: 3000
+          retryAttempts: 3
+          retryInterval: 1500
+          username: ${REDIS_USERNAME:null}
+          password: ${REDIS_PASSWORD:null}
+          subscriptionsPerConnection: 5
+          clientName: null
+          address: "${REDIS_ADDRESS}"
+          subscriptionConnectionMinimumIdleSize: 1
+          subscriptionConnectionPoolSize: 5
+          connectionMinimumIdleSize: 5
+          connectionPoolSize: 5
+          database: ${app.redis.database:0}
+          dnsMonitoringInterval: 5000
+        threads: 0
+        nettyThreads: 0
+#  elasticsearch:
+#
+#    uris:
+#      - 192.168.75.128:9200
+#      - 192.168.75.1c29:9200
+#      - 192.168.75.130:9200
+
+mybatis:
+  mapper-locations: classpath:mapper/*.xml
+trade:
+  board:
+    refresh-enabled: ${TRADE_BOARD_REFRESH_ENABLED:true}
+    refresh-delay-ms: ${TRADE_BOARD_REFRESH_DELAY_MS:300000}
+logging:
+  config: classpath:log4j2.xml
+
+deepseek:
+  api-url: ${DEEPSEEK_API_URL:https://api.deepseek.com/chat/completions}
+  api-key: ${DEEPSEEK_API_KEY}
+
+security:
+  password:
+    # 仅用于老 AES 密码在成功登录后向 BCrypt 渐进迁移；新用户不使用该配置。
+    legacy-aes-key: ${LEGACY_PASSWORD_AES_KEY:}
+
+app:
+  cookie:
+    secure: ${COOKIE_SECURE:false}
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}
+
+community:
+  view:
+    dwell-millis: ${COMMUNITY_VIEW_DWELL_MILLIS:5000}
+    permits-per-window: ${COMMUNITY_VIEW_PERMITS_PER_WINDOW:60}
+    rate-window-seconds: ${COMMUNITY_VIEW_RATE_WINDOW_SECONDS:60}
+  social:
+    max-following: ${COMMUNITY_SOCIAL_MAX_FOLLOWING:200}
+    timeline-capacity: ${COMMUNITY_SOCIAL_TIMELINE_CAPACITY:500}
+    timeline-ttl-seconds: ${COMMUNITY_SOCIAL_TIMELINE_TTL_SECONDS:120}
+    following-set-ttl-seconds: ${COMMUNITY_SOCIAL_FOLLOWING_SET_TTL_SECONDS:300}
+  hot:
+    view-score: ${COMMUNITY_HOT_VIEW_SCORE:0.1}
+    like-score: ${COMMUNITY_HOT_LIKE_SCORE:3}
+    collect-score: ${COMMUNITY_HOT_COLLECT_SCORE:5}
+    comment-score: ${COMMUNITY_HOT_COMMENT_SCORE:4}
+    daily-retention-days: ${COMMUNITY_HOT_DAILY_RETENTION_DAYS:8}
+    weekly-retention-days: ${COMMUNITY_HOT_WEEKLY_RETENTION_DAYS:35}
+    default-limit: ${COMMUNITY_HOT_DEFAULT_LIMIT:10}
+    max-limit: ${COMMUNITY_HOT_MAX_LIMIT:50}
+    rebuild-limit: ${COMMUNITY_HOT_REBUILD_LIMIT:1000}
+
+benefit:
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    topic: ${BENEFIT_KAFKA_TOPIC:ai-entitlement-claim-v1}
+    dlt-topic: ${BENEFIT_KAFKA_DLT_TOPIC:ai-entitlement-claim-v1.DLT}
+    group-id: ${BENEFIT_KAFKA_GROUP_ID:ai-entitlement-issuer}
+    partitions: ${BENEFIT_KAFKA_PARTITIONS:3}
+    retry-attempts: ${BENEFIT_KAFKA_RETRY_ATTEMPTS:2}
+    retry-backoff-millis: ${BENEFIT_KAFKA_RETRY_BACKOFF_MILLIS:1000}
+    send-confirm-timeout-millis: ${BENEFIT_KAFKA_SEND_CONFIRM_TIMEOUT_MILLIS:3000}
+    request-timeout-millis: ${BENEFIT_KAFKA_REQUEST_TIMEOUT_MILLIS:30000}
+    delivery-timeout-millis: ${BENEFIT_KAFKA_DELIVERY_TIMEOUT_MILLIS:120000}
+  entitlement:
+    consume-retry-times: ${BENEFIT_ENTITLEMENT_CONSUME_RETRY_TIMES:10}
+  claim:
+    permits-per-interval: ${BENEFIT_CLAIM_PERMITS_PER_INTERVAL:200}
+    rate-interval-seconds: ${BENEFIT_CLAIM_RATE_INTERVAL_SECONDS:1}
+    rate-limiter-ttl-seconds: ${BENEFIT_CLAIM_RATE_LIMITER_TTL_SECONDS:300}
+    event-status-ttl-hours: ${BENEFIT_CLAIM_EVENT_STATUS_TTL_HOURS:48}
+  cache:
+    activity-ttl-minutes: ${BENEFIT_CACHE_ACTIVITY_TTL_MINUTES:30}
+    activity-ttl-jitter-minutes: ${BENEFIT_CACHE_ACTIVITY_TTL_JITTER_MINUTES:10}
+    null-ttl-minutes: ${BENEFIT_CACHE_NULL_TTL_MINUTES:3}
+    lock-wait-millis: ${BENEFIT_CACHE_LOCK_WAIT_MILLIS:50}
+    lock-lease-seconds: ${BENEFIT_CACHE_LOCK_LEASE_SECONDS:10}
+    rebuild-retry-times: ${BENEFIT_CACHE_REBUILD_RETRY_TIMES:10}
+    rebuild-retry-interval-millis: ${BENEFIT_CACHE_REBUILD_RETRY_INTERVAL_MILLIS:50}
+    post-end-ttl-hours: ${BENEFIT_CACHE_POST_END_TTL_HOURS:24}
+    warmup-look-ahead-minutes: ${BENEFIT_CACHE_WARMUP_LOOK_AHEAD_MINUTES:30}
+    warmup-initial-delay-millis: ${BENEFIT_CACHE_WARMUP_INITIAL_DELAY_MILLIS:10000}
+    warmup-fixed-delay-millis: ${BENEFIT_CACHE_WARMUP_FIXED_DELAY_MILLIS:60000}

@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.life.bank.palm.dao.rail.RailStockMapper">
+    <sql id="access">
+        FROM rail_stock s JOIN rail_depot d ON d.id=s.depot_id
+        JOIN rail_spec sp ON sp.id=s.spec_id
+        JOIN rail_depot_grant g ON g.project_id=s.project_id AND g.depot_id=d.id AND g.user_id=#{actor}
+        JOIN rail_project_member m ON m.project_id=s.project_id AND m.user_id=g.user_id AND m.active=1
+        JOIN rail_section_role r ON r.project_id=s.project_id AND r.section_id=d.section_id AND r.user_id=m.user_id
+          AND r.active=1 AND r.role_code IN ('MATERIAL_CLERK','SAFETY_DIRECTOR','SAFETY_OFFICER','MEMBER')
+        WHERE s.project_id=#{project}
+    </sql>
+    <sql id="columns">
+        s.id, s.project_id projectId, d.section_id sectionId, d.id depotId, d.name depotName,
+        sp.id specId, sp.name specName, sp.unit, s.quantity
+    </sql>
+    <select id="visible" resultType="com.life.bank.palm.dao.rail.StockItem">
+        SELECT <include refid="columns"/>,
+          MAX(g.can_write AND r.role_code='MATERIAL_CLERK') writable,
+          MAX(g.can_write AND r.role_code='MATERIAL_CLERK' AND m.can_transfer) transferable
+        <include refid="access"/> GROUP BY s.id,d.id,sp.id ORDER BY s.id
+    </select>
+    <select id="writable" resultType="com.life.bank.palm.dao.rail.StockItem">
+        SELECT <include refid="columns"/>, 1 writable, m.can_transfer transferable
+        <include refid="access"/> AND s.id=#{id} AND g.can_write=1 AND r.role_code='MATERIAL_CLERK'
+        FOR SHARE
+    </select>
+    <select id="lockStock" resultType="int">
+        SELECT id FROM rail_stock WHERE project_id=#{project} AND id=#{id} FOR UPDATE
+    </select>
+    <update id="deduct">
+        UPDATE rail_stock SET quantity=quantity-#{quantity} WHERE id=#{id} AND quantity &gt;= #{quantity}
+    </update>
+    <update id="credit">
+        UPDATE rail_stock SET quantity=quantity+#{quantity}
+        WHERE id=#{id} AND quantity &lt;= 9999999999999999.99 - #{quantity}
+    </update>
+    <sql id="movementColumns">
+        v.request_no requestNo,v.project_id projectId,v.actor_id actorId,v.actor_name actorName,v.kind,
+        v.from_id fromId,v.to_id toId,v.from_name fromName,v.to_name toName,v.quantity,v.spec_id specId,
+        v.spec_name specName,v.unit,v.source,v.document_line documentLine,v.business_time businessTime
+    </sql>
+    <select id="byToken" resultType="com.life.bank.palm.dao.rail.StockMovement" useCache="false" flushCache="true">
+        SELECT <include refid="movementColumns"/> FROM rail_movement v WHERE v.request_no=#{token}
+    </select>
+    <select id="byDocument" resultType="com.life.bank.palm.dao.rail.StockMovement">
+        SELECT <include refid="movementColumns"/> FROM rail_movement v WHERE v.project_id=#{project} AND v.document_line=#{line}
+    </select>
+    <select id="visibleMovement" resultType="com.life.bank.palm.dao.rail.StockMovement">
+        SELECT <include refid="movementColumns"/> FROM rail_movement v
+        WHERE v.project_id=#{project} AND v.request_no=#{requestNo}
+          AND EXISTS (SELECT 1 <include refid="access"/> AND s.id IN (v.from_id,v.to_id))
+    </select>
+    <insert id="insert">
+        INSERT INTO rail_movement(request_no,project_id,actor_id,actor_name,spec_id,spec_name,unit,from_id,from_name,
+            to_id,to_name,kind,quantity,source,document_line,business_time)
+        VALUES(#{requestNo},#{projectId},#{actorId},#{actorName},#{specId},#{specName},#{unit},#{fromId},#{fromName},
+            #{toId},#{toName},#{kind},#{quantity},#{source},#{documentLine},UTC_TIMESTAMP(3)+INTERVAL 8 HOUR)
+    </insert>
+    <sql id="filtered">
+        FROM rail_movement v WHERE v.project_id=#{project}
+        AND EXISTS (SELECT 1 <include refid="access"/> AND s.id IN (v.from_id,v.to_id)
+            <if test="stock != null">AND s.id=#{stock}</if>)
+        <if test="kind != null">AND v.kind=#{kind}</if>
+        <if test="start != null">AND v.business_time &gt;= #{start}</if>
+        <if test="end != null">AND v.business_time &lt; DATE_ADD(#{end},INTERVAL 1 DAY)</if>
+    </sql>
+    <select id="movements" resultType="com.life.bank.palm.dao.rail.StockMovement">
+        SELECT <include refid="movementColumns"/> <include refid="filtered"/>
+        ORDER BY v.business_time DESC,v.request_no DESC LIMIT #{limit} OFFSET #{offset}
+    </select>
+    <select id="countMovements" resultType="int">SELECT COUNT(*) <include refid="filtered"/></select>
+    <select id="projects" resultType="int">SELECT DISTINCT project_id FROM rail_stock ORDER BY project_id</select>
+    <select id="lockProject" resultType="int">SELECT id FROM rail_project WHERE id=#{project} FOR UPDATE</select>
+    <delete id="clearDays">DELETE FROM rail_stock_day WHERE project_id=#{project}</delete>
+    <insert id="rebuildDays">
+        INSERT INTO rail_stock_day(project_id,stock_id,business_day,opening,received,issued,transfer_in,transfer_out,transfers_in,transfers_out)
+        SELECT s.project_id,s.id,DATE(v.business_time),
+            SUM(IF(v.kind='OPENING',v.quantity,0)), SUM(IF(v.kind='RECEIPT',v.quantity,0)),
+            SUM(IF(v.kind='ISSUE',v.quantity,0)), SUM(IF(v.kind='TRANSFER' AND v.to_id=s.id,v.quantity,0)),
+            SUM(IF(v.kind='TRANSFER' AND v.from_id=s.id,v.quantity,0)),
+            SUM(IF(v.kind='TRANSFER' AND v.to_id=s.id,1,0)), SUM(IF(v.kind='TRANSFER' AND v.from_id=s.id,1,0))
+        FROM rail_stock s JOIN rail_movement v ON v.project_id=s.project_id AND s.id IN (v.from_id,v.to_id)
+        WHERE s.project_id=#{project} GROUP BY s.project_id,s.id,DATE(v.business_time)
+    </insert>
+    <update id="markRefresh">UPDATE rail_project SET stock_refreshed_at=UTC_TIMESTAMP(3)+INTERVAL 8 HOUR WHERE id=#{project}</update>
+    <select id="refreshedAt" resultType="string">SELECT stock_refreshed_at FROM rail_project WHERE id=#{project}</select>
+    <select id="stockCount" resultType="int">SELECT COUNT(*) FROM rail_stock WHERE project_id=#{project} AND spec_id=#{spec}</select>
+    <select id="days" resultType="com.life.bank.palm.dao.rail.StockDay">
+        SELECT d.business_day businessDay,SUM(d.opening) opening,SUM(d.received) received,SUM(d.issued) issued,
+            SUM(d.transfer_in) transferIn,SUM(d.transfer_out) transferOut,SUM(d.transfers_in) transfersIn,SUM(d.transfers_out) transfersOut
+        FROM rail_stock_day d JOIN rail_stock s ON s.id=d.stock_id
+        WHERE d.project_id=#{project} AND s.spec_id=#{spec}
+        <if test="stock != null">AND d.stock_id=#{stock}</if>
+        GROUP BY d.business_day ORDER BY d.business_day
+    </select>
+</mapper>

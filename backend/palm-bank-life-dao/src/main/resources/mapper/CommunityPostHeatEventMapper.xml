@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.life.bank.palm.dao.community.mapper.CommunityPostHeatEventMapper">
+
+    <resultMap id="BaseResultMap"
+               type="com.life.bank.palm.dao.community.pojo.CommunityPostHeatEventPO">
+        <id property="id" column="id" jdbcType="BIGINT"/>
+        <result property="postId" column="post_id" jdbcType="BIGINT"/>
+        <result property="eventType" column="event_type" jdbcType="TINYINT"/>
+        <result property="eventDelta" column="event_delta" jdbcType="SMALLINT"/>
+        <result property="occurredAt" column="occurred_at" jdbcType="TIMESTAMP"/>
+    </resultMap>
+
+    <insert id="insert"
+            parameterType="com.life.bank.palm.dao.community.pojo.CommunityPostHeatEventPO">
+        insert into community_post_heat_event
+            (id, post_id, event_type, event_delta, occurred_at)
+        values
+            (#{id,jdbcType=BIGINT}, #{postId,jdbcType=BIGINT},
+             #{eventType,jdbcType=TINYINT}, #{eventDelta,jdbcType=SMALLINT},
+             #{occurredAt,jdbcType=TIMESTAMP})
+    </insert>
+
+    <select id="selectSince" resultMap="BaseResultMap">
+        select id, post_id, event_type, event_delta, occurred_at
+        from community_post_heat_event
+        where occurred_at &gt;= #{rangeStart,jdbcType=TIMESTAMP}
+        <bind name="railScope" value="@com.life.bank.palm.dao.rail.RailCaseScope@current()"/>
+        <if test="railScope != null">
+            AND EXISTS (SELECT 1 FROM community_post p WHERE p.id=post_id AND p.project_id=#{railScope.project} AND p.visible=1)
+        </if>
+        order by post_id asc, occurred_at asc, id asc
+    </select>
+</mapper>
